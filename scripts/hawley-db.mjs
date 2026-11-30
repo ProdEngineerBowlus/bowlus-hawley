@@ -25,7 +25,18 @@ function doctlPath() {
 }
 
 const DOCTL = doctlPath();
-const doctl = (...args) => execFileSync(DOCTL, args, { encoding: "utf8", stdio: ["ignore", "pipe", "inherit"] });
+// A doctl failure ends the run with one plain line on stderr (doctl's own error detail, never output from a
+// successful call), so callers such as the CNC desk connector can show the real cause.
+const doctl = (...args) => {
+  try {
+    return execFileSync(DOCTL, args, { encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
+  } catch (error) {
+    let detail = String(error.stderr || "").trim().split(/\r?\n/).at(-1) || "";
+    try { detail = JSON.parse(error.stdout).errors.map(e => e.detail).join("; ") || detail; } catch {}
+    console.error(`doctl ${args.slice(0, 2).join(" ")} failed: ${detail || error.code || `exit ${error.status}`}`);
+    process.exit(1);
+  }
+};
 const first = value => (Array.isArray(value) ? value[0] : value);
 
 async function readOnlyClient() {
