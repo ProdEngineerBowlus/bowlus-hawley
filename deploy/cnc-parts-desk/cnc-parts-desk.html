@@ -232,7 +232,7 @@ function renderDetail() {
     </div>
     <div class="panel-body">
       <div class="table-wrap"><table>
-        <thead><tr><th>Part number</th><th>Status</th><th>Applies from</th><th>Material</th><th>Qty / sheet</th><th>Sheets</th><th>Changes</th><th>Reason</th></tr></thead>
+        <thead><tr><th>Part number</th><th>Status</th><th>Applies from</th><th>Material</th><th>Qty / sheet</th><th>Sheets</th><th>Part Revisions</th><th>Reason</th></tr></thead>
         <tbody>${revs.map(r => `<tr>
           <td class="pn">${esc(r.part_number)}</td><td>${pill(r.status)}${r.status === "draft" && state.isOwner && state.db ? `<br><button class="btn row-btn" type="button" data-flag="${esc(r.part_number)}">Flag for Claude</button>` : ""}</td>
           <td class="eff">${r.status === "released" || r.status === "superseded" ? esc(vinText(r.effective_from_vin)) : "<span class='muted'>—</span>"}</td>
@@ -310,7 +310,8 @@ function requestForm(part) {
       <span id="w-eco_first_vin">${field("eco_first_vin", "First VIN", `<input id="f-eco_first_vin" inputmode="numeric" placeholder="Defaults to the release VIN" value="${esc(d.eco_first_vin || "")}">`)}</span>
       <span id="w-asana_link">${field("asana_link", "Asana link", `<input id="f-asana_link" placeholder="Optional" value="${esc(d.asana_link || "")}">`)}</span>
     </div>
-    ${field("change_reason", "Why <span class='req'>*</span>", `<textarea id="f-change_reason" placeholder="What changed and why, e.g. floor cracked at the drain cut-out; moved hole 1/2 in.">${esc(d.change_reason || "")}</textarea>`)}
+    <p class="hint" id="current-reason" hidden></p>
+    ${field("change_reason", "<span id='why-label'>Why</span> <span class='req'>*</span>", `<textarea id="f-change_reason" placeholder="What changed and why, e.g. floor cracked at the drain cut-out; moved hole 1/2 in.">${esc(d.change_reason || "")}</textarea>`)}
     <p class="hint" id="type-hint"></p>
     <div class="actions"><button class="btn primary" type="submit" id="f-submit">Send to Claude</button><span class="msg" id="f-msg" role="status"></span></div>
   </form>`;
@@ -326,6 +327,18 @@ const SHOW = {
   link_change: ["part_number"],
   follow_up: ["part_number"]
 };
+// What the reason box asks for, per change type: [label, placeholder].
+const WHY = {
+  new_revision: ["What changed and why", "e.g. Flanges added to stiffen the door so the tubes could be removed."],
+  release: ["Why release it now", "e.g. Tested on VIN 338; ready for production."],
+  correct: ["What was wrong", "e.g. Typed the wrong suffix; the part is 24601BG."],
+  edit: ["What you're changing on the draft", "e.g. Material should be Anodized 040."],
+  retire: ["Why it's no longer used", "e.g. Replaced by 20661A on all models."],
+  new_part: ["What the part is for", "e.g. New bracket for the Alde boiler plate."],
+  link_change: ["Why link this record", "e.g. PR-12 covers this revision too."],
+  follow_up: ["What's missing, or what Claude should do", "e.g. Waiting on the first VIN; remind me Friday."]
+};
+
 const HINTS = {
   new_revision: "Makes the next letter as a draft, copied from the current revision with your changes. Release it separately once it's ready.",
   correct: "Fixes a wrong value on the revision as it is, released or not: no new revision is made. Fill in only what's wrong; the old values stay in the history.",
@@ -350,6 +363,11 @@ function wireForm(part) {
     $("w-change_number").hidden = eco !== "existing";
     for (const key of ["eco_description", "eco_first_vin", "asana_link"]) $(`w-${key}`).hidden = eco !== "new";
     $("type-hint").textContent = HINTS[type];
+    $("why-label").textContent = WHY[type][0];
+    $("f-change_reason").placeholder = WHY[type][1];
+    const rev = SHOW[type].includes("part_number") ? part.revisions.find(r => r.part_number === $("f-part_number").value) : null;
+    $("current-reason").hidden = !rev?.change_reason;
+    if (rev?.change_reason) $("current-reason").textContent = `${rev.part_number}'s reason so far: ${rev.change_reason}`;
     $("vin-req").hidden = type === "correct";
     if (type === "release") {
       const draft = part.revisions.find(r => r.status === "draft");
@@ -358,7 +376,7 @@ function wireForm(part) {
   };
   $("f-type").addEventListener("change", sync);
   $("f-eco").addEventListener("change", sync);
-  $("f-part_number").addEventListener("change", e => { e.target.dataset.touched = "1"; });
+  $("f-part_number").addEventListener("change", e => { e.target.dataset.touched = "1"; sync(); });
   form.addEventListener("input", () => { state.draft = { ...collect(part), part_base: part.part_base }; });
   form.addEventListener("submit", async event => {
     event.preventDefault();
