@@ -55,6 +55,9 @@ as `cnc-parts-desk`, declared on the page as `host:cnc-parts-desk`). It runs the
 - Releasing needs an effective VIN later than the current released revision's; the old one becomes superseded and
   stays in effect for earlier VINs (`parts.cnc_revisions_for_vin(vin)`).
 - Only drafts can be edited. New parts start as draft revision A.
+- Part numbers split into base + revision letter, with or without a letter prefix (01201B, F84A = F84 rev A;
+  migration 058). Kept whole where letters are different parts: F1A/F1B, F51A/F51B, F116A/F116B, and F65A (F65 is
+  another part).
 - "Correct a mistake" (`correct`) is the exception: it fixes a wrong part number (`new_part_number`), name, material,
   qty or VIN on any revision in place, without making a new revision. The history trigger keeps the old values.
 - Part Revision records (PR-n, migration 057) live in `parts.engineering_changes` (seeded once from the Airtable archive) and link to revisions

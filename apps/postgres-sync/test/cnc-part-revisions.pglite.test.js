@@ -162,6 +162,33 @@ test("the desk corrects a wrong part number or value directly, on released revis
   assert.ok(slice.history.length && slice.history.every(h => ["01201", "24601BG", "24601BE"].includes(h.part_base)));
 });
 
+test("migration 058 splits letter-prefixed part numbers into base + letter, but not different parts sharing a number", async () => {
+  const db = await database([
+    ["r1", "F84A", "Tail \"A\" Panel TA", false, ["sh1"]],
+    ["r2", "F1A", "BH3 S", true], ["r3", "F1B", "Interior Wall Port IWP31"],
+    ["r4", "F65", "BH2 S"], ["r5", "F65A", "Bathroom Wall Port"],
+    ["r6", "H9A", "Hatch"], ["r7", "01201A", "Floor"]
+  ]);
+  await db.exec(`begin; set local hawley.actor = 'jacob@bowlus.com';
+    insert into parts.cnc_part_revisions (part_base, revision, status, part_name) values ('F84A', 'A', 'draft', 'Tail "A" Panel TA');
+    commit;`);
+  // The desk's F84B: created as F84AA, then moved to its own base.
+  await db.exec(`insert into parts.cnc_parts (part_base, part_name) values ('F84B', 'Tail "A" Panel TA');
+    update parts.cnc_part_revisions set part_base = 'F84B', revision = '' where part_base = 'F84A' and revision = 'A';`);
+  await db.exec(await sql("migrations/058_cnc_part_letter_prefix_split.sql"));
+  const revs = await rows(db, "select part_base, revision, part_number, status, cnc_sheet_record_ids from parts.cnc_part_revisions order by part_number");
+  assert.deepEqual(revs.map(r => [r.part_base, r.revision, r.part_number, r.status]), [
+    ["01201", "A", "01201A", "released"],
+    ["F1A", "", "F1A", "retired"], ["F1B", "", "F1B", "released"],
+    ["F65", "", "F65", "released"], ["F65A", "", "F65A", "released"],
+    ["F84", "A", "F84A", "released"], ["F84", "B", "F84B", "draft"],
+    ["H9", "A", "H9A", "released"]
+  ]);
+  assert.deepEqual(revs.find(r => r.part_number === "F84A").cnc_sheet_record_ids, ["sh1"]);
+  assert.deepEqual((await rows(db, "select part_base from parts.cnc_parts where part_base like 'F84%' or part_base like 'H9%' order by 1")).map(r => r.part_base), ["F84", "H9"]);
+  assert.ok((await rows(db, "select 1 from parts.cnc_part_history where changed_by = 'migration 058 split letter-prefixed part numbers'")).length >= 3);
+});
+
 async function databaseWithEcos(parts, ecos) {
   const db = new PGlite();
   await db.exec("create role bowlus_app; create role bowlus_sync; create role bowlus_readonly; create schema hb; create schema raw; create schema reporting;");

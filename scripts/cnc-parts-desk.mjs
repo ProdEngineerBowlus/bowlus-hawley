@@ -242,7 +242,7 @@ export async function exportSnapshot(client) {
             coalesce(h.new_row, h.old_row) ->> 'part_base' as part_base, coalesce(h.new_row, h.old_row) ->> 'part_number' as part_number,
             h.old_row, h.new_row
        from parts.cnc_part_history h
-      where h.changed_by not like 'migration 055%'
+      where h.changed_by not like 'migration 05%'
       order by h.history_id desc limit 2000`
   );
   const { rows: links } = await client.query("select revision_id, eco_id, link_source from parts.cnc_part_revision_changes");
