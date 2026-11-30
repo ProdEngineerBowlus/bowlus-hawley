@@ -2380,7 +2380,7 @@
                   <td>${p.projectGid ? `<a href="https://app.asana.com/0/${escapeAttr(p.projectGid)}" target="_blank" rel="noopener">${escapeHtml(p.target === "frames" ? p.projectName : "VIN project")}</a>` : escapeHtml(p.target === "frames" ? `Frames: ${p.projectName}` : "VIN project")}</td>
                   <td>${escapeHtml(p.cycleLabel)}</td>
                   <td>${escapeHtml(formatDate(p.cycleStart))}</td>
-                  <td>${escapeHtml(formatDate(p.releaseDue))}</td>
+                  <td>${escapeHtml(formatDate(p.releaseDue))}${p.late ? ` <span class="pill" title="The cycle started without this release. Release it now.">Late</span>` : ""}</td>
                   <td>${escapeHtml(RELEASE_STATUS_TEXT[p.status] || p.status)}${p.releasedAt ? `<div class="muted">${escapeHtml(new Date(p.releasedAt).toLocaleString())}</div>` : ""}</td>
                   <td>${p.taskCount == null ? "" : escapeHtml(formatNumber(p.taskCount))}</td>
                   <td>${p.canRelease && data.createEnabled ? `<button class="btn ${p.status === "due" ? "primary" : ""}" type="button" data-action="release-now" data-vin="${escapeAttr(pilot.vin)}" data-phase="${escapeAttr(p.phase)}">${p.status === "failed" ? "Retry" : "Release now"}</button>` : ""}</td>
@@ -2425,7 +2425,7 @@
                   <td><strong>${escapeHtml(p.projectName)}</strong></td>
                   <td>${escapeHtml(p.cycleLabel)}</td>
                   <td>${escapeHtml(formatDate(p.cycleStart))}</td>
-                  <td>${escapeHtml(formatDate(p.releaseDue))}</td>
+                  <td>${escapeHtml(formatDate(p.releaseDue))}${p.late ? ` <span class="pill" title="The cycle started without this release. Release it now.">Late</span>` : ""}</td>
                   <td>${escapeHtml(RELEASE_STATUS_TEXT[p.status] || p.status)}${p.releasedAt ? `<div class="muted">${escapeHtml(new Date(p.releasedAt).toLocaleString())}</div>` : ""}</td>
                   <td>${p.taskCount == null ? "" : escapeHtml(formatNumber(p.taskCount))}</td>
                   <td>${p.canRelease && data.createEnabled ? `<button class="btn ${p.status === "due" ? "primary" : ""}" type="button" data-action="release-fab-now" data-cycle-key="${escapeAttr(p.cycleKey)}" data-project="${escapeAttr(p.projectName)}">${p.status === "failed" ? "Retry" : "Create now"}</button>` : ""}</td>
@@ -2461,7 +2461,7 @@
                   <td>${p.projectGid ? `<a href="https://app.asana.com/0/${escapeAttr(p.projectGid)}" target="_blank" rel="noopener"><strong>${escapeHtml(p.projectName)}</strong></a>` : `<strong>${escapeHtml(p.projectName)}</strong>`}</td>
                   <td>${escapeHtml(p.cycleLabel)}</td>
                   <td>${escapeHtml(formatDate(p.cycleStart))}</td>
-                  <td>${escapeHtml(formatDate(p.releaseDue))}</td>
+                  <td>${escapeHtml(formatDate(p.releaseDue))}${p.late ? ` <span class="pill" title="The cycle started without this release. Release it now.">Late</span>` : ""}</td>
                   <td>${escapeHtml(RELEASE_STATUS_TEXT[p.status] || p.status)}${p.releasedAt ? `<div class="muted">${escapeHtml(new Date(p.releasedAt).toLocaleString())}</div>` : ""}</td>
                   <td>${p.taskCount == null ? "" : escapeHtml(formatNumber(p.taskCount))}</td>
                   <td>${p.canRelease && data.createEnabled ? `<button class="btn ${p.status === "due" ? "primary" : ""}" type="button" data-action="release-stage-work-now" data-stage="${escapeAttr(stageKey)}" data-cycle-key="${escapeAttr(p.cycleKey)}" data-project="${escapeAttr(p.projectName)}">${p.status === "failed" ? "Retry" : "Release now"}</button>` : ""}</td>

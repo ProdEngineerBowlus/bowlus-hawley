@@ -56,6 +56,25 @@ test("fabrication projects are due before each upcoming cycle and never re-creat
   ]);
 });
 
+test("a cycle that started without its release stays releasable (late) until it ends", async () => {
+  const { fabricationReleasePlan } = await import("../phase-release.js");
+  const cycles = [
+    { cycle_key: "C21.26", start_date: "2026-11-10", end_date: "2026-11-23" },
+    { cycle_key: "C22.26", start_date: "2026-11-24", end_date: "2026-12-08" },
+    { cycle_key: "C23.26", start_date: "2026-12-09", end_date: "2026-12-18" }
+  ];
+  const projectNameFor = cycle => `F${cycle.cycle_key.slice(1)}`;
+  const plan = fabricationReleasePlan(cycles, [], { today: "2026-11-30", projectNameFor });
+  assert.deepEqual(plan.map(p => [p.projectName, p.status, p.late, p.canRelease]), [
+    ["F22.26", "due", true, true],
+    ["F23.26", "upcoming", false, true]
+  ], "C21 has ended and drops off; C22 is running and is offered late");
+
+  const released = fabricationReleasePlan(cycles, [{ cycle_key: "C22.26", run_status: "success", task_count: 80 }], { today: "2026-11-30", projectNameFor });
+  assert.deepEqual(released.map(p => [p.projectName, p.status, p.late]), [["F22.26", "released", false], ["F23.26", "upcoming", false]]);
+  assert.equal(fabricationReleasePlan(cycles, [], { today: "2026-12-09", projectNameFor })[0].projectName, "F23.26", "once C22 ends it is gone");
+});
+
 test("Frames stage: A1/A2 go to the cycle's Frames project and Phase B waits for the Frames gate", async () => {
   const { framesGateStatus, framesProjectName } = await import("../phase-release.js");
   const rows = [

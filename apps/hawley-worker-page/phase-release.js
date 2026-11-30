@@ -17,12 +17,15 @@ function runStatus(release) {
 }
 
 // Fabrication: one full project per cycle (F21.26), released a few working days before the cycle starts.
-// cycles: { cycle_key, cycle_label, start_date }; releases: hb.fabrication_releases rows with run_status;
+// cycles: { cycle_key, cycle_label, start_date, end_date }; releases: hb.fabrication_releases rows with run_status;
 // existingProjectNames: projects already in Asana/Hawley (made by hand or earlier), which are never re-created.
+// A cycle stays in the plan until it ends, so one that started without its release (missed, or automatic release
+// was off) can still be released late; such a release is "due" with late: true.
 export function fabricationReleasePlan(cycles, releases, { today, leadWorkingDays = 2, existingProjectNames = new Set(), projectNameFor, limit = 4 } = {}) {
   const releaseByCycle = new Map((releases || []).map(row => [row.cycle_key, row]));
+  const lastDay = cycle => String(cycle.end_date || cycle.start_date).slice(0, 10);
   return [...(cycles || [])]
-    .filter(cycle => cycle.start_date && String(cycle.start_date).slice(0, 10) >= today)
+    .filter(cycle => cycle.start_date && lastDay(cycle) >= today)
     .sort((a, b) => String(a.start_date).localeCompare(String(b.start_date)))
     .slice(0, limit)
     .map(cycle => {
@@ -40,6 +43,7 @@ export function fabricationReleasePlan(cycles, releases, { today, leadWorkingDay
         cycleStart,
         releaseDue: due,
         status,
+        late: status === "due" && cycleStart < today,
         canRelease: status === "due" || status === "upcoming" || status === "failed",
         taskCount: release ? Number(release.task_count || 0) : null,
         releasedAt: release?.released_at || null,
