@@ -57,6 +57,7 @@ input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-
 .s-released, .s-applied { background: var(--ok-soft); color: var(--ok); }
 .s-draft, .s-pending, .s-needs_claude { background: var(--warn-soft); color: var(--warn); }
 .row-btn { margin-top: 6px; font-size: 12px; padding: 3px 8px; }
+.needs { color: var(--warn); font: 600 12px var(--body); white-space: nowrap; }
 .s-superseded { background: var(--idle-soft); color: var(--idle); }
 .s-retired, .s-rejected { background: var(--bad-soft); color: var(--bad); }
 .detail-title { display: flex; flex-wrap: wrap; align-items: baseline; gap: 10px; }
@@ -235,7 +236,9 @@ function renderDetail() {
         <thead><tr><th>Part number</th><th>Status</th><th>Applies from</th><th>Material</th><th>Qty / sheet</th><th>Sheets</th><th>Part Revisions</th><th>Reason</th></tr></thead>
         <tbody>${revs.map(r => `<tr>
           <td class="pn">${esc(r.part_number)}</td><td>${pill(r.status)}${r.status === "draft" && state.isOwner && state.db ? `<br><button class="btn row-btn" type="button" data-flag="${esc(r.part_number)}">Flag for Claude</button>` : ""}</td>
-          <td class="eff">${r.status === "released" || r.status === "superseded" ? esc(vinText(r.effective_from_vin)) : "<span class='muted'>—</span>"}</td>
+          <td class="eff">${r.status === "released" || r.status === "superseded" ? esc(vinText(r.effective_from_vin))
+            : r.status === "draft" ? `<span class="needs">Needs a VIN to release</span>${state.isOwner && state.db ? `<br><button class="btn primary row-btn" type="button" data-release="${esc(r.part_number)}">Release…</button>` : ""}`
+            : "<span class='muted'>—</span>"}</td>
           <td>${esc(r.material_name || "")}</td><td class="mono">${r.quantity_on_sheet ?? ""}</td>
           <td class="mono small">${sheetsOf(r).map(sh => esc(sh.sheet_name)).join("<br>") || "<span class='muted'>—</span>"}</td>
           <td class="mono small">${ecosOf(r).map(e => esc(e.change_number)).join("<br>") || "<span class='muted'>—</span>"}</td>
@@ -250,6 +253,14 @@ function renderDetail() {
       </div>
     </div>`;
   wireForm(part);
+  $("detail").querySelectorAll("[data-release]").forEach(b => b.addEventListener("click", () => {
+    $("f-type").value = "release";
+    $("f-part_number").value = b.dataset.release;
+    $("f-part_number").dataset.touched = "1";
+    $("f-type").dispatchEvent(new Event("change"));
+    $("request-form").scrollIntoView({ behavior: "smooth", block: "center" });
+    $("f-effective_from_vin").focus({ preventScroll: true });
+  }));
   $("detail").querySelectorAll("[data-flag]").forEach(b => b.addEventListener("click", () => {
     $("f-type").value = "follow_up";
     $("f-part_number").value = b.dataset.flag;
