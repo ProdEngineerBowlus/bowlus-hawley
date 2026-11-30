@@ -4,7 +4,7 @@
 // so credentials come from doctl at runtime and are never seen here. Register it in claude_desktop_config.json:
 //   "cnc-parts-desk": {"command": "node", "args": ["C:\\dev\\bowlus-hawley\\scripts\\cnc-parts-desk-mcp.mjs", "--actor", "<email>"]}
 // Tools: apply_change {request} -> {ok, summary} | {ok:false, error}; refresh_parts {bases} -> parts snapshot slice.
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -30,9 +30,31 @@ const TOOLS = [
   }
 ];
 
+// The Claude app starts MCP servers with only a few standard environment variables, so doctl's login (a Windows
+// user environment variable) doesn't arrive. Read the user's own environment at runtime; nothing is stored.
+function userEnvironment(name) {
+  if (process.env[name] || process.platform !== "win32") return process.env[name];
+  try {
+    const out = execFileSync("reg", ["query", "HKCU\\Environment", "/v", name], { encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], windowsHide: true });
+    return /REG_(?:EXPAND_)?SZ\s+(.*)$/m.exec(out)?.[1]?.trim() || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function childEnvironment() {
+  const env = { ...process.env };
+  for (const name of ["DIGITALOCEAN_ACCESS_TOKEN", "DIGITALOCEAN_CONTEXT"]) {
+    const value = userEnvironment(name);
+    if (value) env[name] = value;
+  }
+  if (!/nodejs/i.test(env.PATH || env.Path || "")) env.PATH = `${path.dirname(process.execPath)};${env.PATH || env.Path || ""}`;
+  return env;
+}
+
 function runDesk(args) {
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, ["scripts/hawley-db.mjs", "admin", "--", "node", "scripts/cnc-parts-desk.mjs", ...args], { cwd: ROOT, windowsHide: true });
+    const child = spawn(process.execPath, ["scripts/hawley-db.mjs", "admin", "--", "node", "scripts/cnc-parts-desk.mjs", ...args], { cwd: ROOT, windowsHide: true, env: childEnvironment() });
     let out = "";
     let err = "";
     child.stdout.on("data", chunk => { out += chunk; });
