@@ -574,7 +574,7 @@ const findBase = value => {
   const q = String(value || "").trim().toUpperCase();
   return state.parts.find(p => p.part_base.toUpperCase() === q)
     || state.parts.find(p => p.revisions.some(r => r.part_number.toUpperCase() === q))
-    || state.parts.find(p => /^[0-9]+[A-Z]$/.test(q) && p.part_base === q.slice(0, -1));
+    || state.parts.find(p => /^[A-Z]*[0-9]+[A-Z]$/.test(q) && p.part_base === q.slice(0, -1));
 };
 const revisionForVin = (part, vin) => part.revisions
   .filter(r => (r.status === "released" || r.status === "superseded") && (r.effective_from_vin ?? 0) <= vin)
