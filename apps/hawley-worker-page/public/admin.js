@@ -2582,6 +2582,36 @@
     state.templatesMessage = "";
   }
 
+  // Sends the picked file as the raw request body; the stored record joins this template's attachments.
+  async function uploadTemplateFile(file) {
+    if (!file || !state.templateEdit) return;
+    if (file.size > 50 * 1024 * 1024) {
+      state.templateUploadMessage = `${file.name} is over 50 MB.`;
+      render();
+      return;
+    }
+    const e = readTemplateEdit();
+    state.templateUploading = true;
+    state.templateUploadMessage = "";
+    render();
+    try {
+      const result = await fetchJson(`/api/admin/templates/upload?filename=${encodeURIComponent(file.name)}`, {
+        method: "POST",
+        headers: { "Content-Type": file.type || "application/octet-stream", Accept: "application/json" },
+        body: file
+      });
+      if (!e.attachmentFiles.some(a => a.sha256 === result.file.sha256)) e.attachmentFiles.push(result.file);
+      const files = state.templates?.options?.files;
+      if (files && !files.some(x => x.sha256 === result.file.sha256)) files.push(result.file);
+      state.templateUploadMessage = `Uploaded ${result.file.filename}. Save the task to keep it.`;
+    } catch (error) {
+      state.templateUploadMessage = error.message || "Upload failed.";
+    } finally {
+      state.templateUploading = false;
+      render();
+    }
+  }
+
   function readTemplateEdit() {
     const e = state.templateEdit;
     const value = name => root.querySelector(`[data-template-field="${name}"]`);
@@ -2623,7 +2653,10 @@
             ${e.attachmentFiles.map((file, i) => `<div class="inline-actions"><span>${escapeHtml(fileLabel(file))}</span><button class="btn ghost compact" type="button" data-action="template-remove-file" data-index="${i}">Remove</button></div>`).join("") || `<span class="muted">None</span>`}
             <div class="inline-actions"><select class="table-input" style="max-width: 360px;" data-template-add-file><option value="">Add a stored file…</option>${available.map(file => `<option value="${escapeAttr(file.sha256)}">${escapeHtml(fileLabel(file))}</option>`).join("")}</select>
             <button class="btn compact" type="button" data-action="template-add-file">Add</button></div>
-            <span class="muted">Uploading new files needs a write-capable storage key on the app; existing stored files can be reused now.</span>
+            ${options.uploadEnabled
+              ? `<div class="inline-actions"><label class="btn compact" style="cursor: pointer;">${state.templateUploading ? "Uploading…" : "Upload file…"}<input type="file" data-template-upload hidden ${state.templateUploading ? "disabled" : ""} /></label><span class="muted">Up to 50 MB. It's attached here and goes to Asana with the task once you save.</span></div>`
+              : `<span class="muted">Uploading new files isn't set up yet (the app needs a storage write key). Files already stored can be added above.</span>`}
+            ${state.templateUploadMessage ? `<div class="notice" style="margin-top: 8px;">${escapeHtml(state.templateUploadMessage)}</div>` : ""}
           </div>
         </div>
         <div class="panel-body cycle-plan-publish">
@@ -2841,6 +2874,7 @@
       } catch {}
     } else if (action === "template-cancel") {
       state.templateEdit = null;
+        state.templateUploadMessage = "";
       state.templateDetail = null;
       render();
     } else if (action === "template-add-file" || action === "template-remove-file") {
@@ -2849,6 +2883,7 @@
         const sha = root.querySelector("[data-template-add-file]")?.value;
         const file = (state.templates?.options?.files || []).find(x => x.sha256 === sha);
         if (file) e.attachmentFiles.push(file);
+        state.templateUploadMessage = file ? "" : "Pick a stored file in the list first, or use Upload file for a new one.";
       } else {
         e.attachmentFiles.splice(Number(event.target.closest("[data-index]")?.dataset.index), 1);
       }
@@ -2862,6 +2897,7 @@
         const result = await postJson("/api/admin/templates/save", { ...e, appliesFrom: year ? { year: Number(year), cycle: Number(cycle) } : null });
         state.templatesMessage = `Saved version ${result.versionNumber} of "${e.taskName}"${result.inEffect ? " - in effect now" : ` - takes effect C${result.effectiveFrom.cycle}.${String(result.effectiveFrom.year).slice(-2)}`}.`;
         state.templateEdit = null;
+        state.templateUploadMessage = "";
         state.templateDetail = null;
         state.templatesLoading = false;
         await loadTemplates();
@@ -3391,6 +3427,11 @@
   });
 
   root.addEventListener("change", event => {
+    const upload = event.target.closest("[data-template-upload]");
+    if (upload) {
+      uploadTemplateFile(upload.files?.[0]);
+      return;
+    }
     const showYear = event.target.closest("[data-cycle-show-year]");
     if (showYear) {
       state.cyclePlanShowYear = showYear.value;
