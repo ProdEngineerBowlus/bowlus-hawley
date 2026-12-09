@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import crypto from "node:crypto";
 import { promisify } from "node:util";
 import pg from "pg";
-import { taskAttachmentsFromStorage, createAttachmentUrlProvider } from "./attachment-storage.js";
+import { taskAttachmentsFromStorage, createAttachmentUrlProvider, storeUploadedAttachment, uploadsConfigured, MAX_UPLOAD_BYTES } from "./attachment-storage.js";
 import { buildTaskTimeTable, saveTaskMappingRules, taskMappingGroups, taskTimeCoverage, taskTimeObservations } from "../postgres-sync/src/task-occurrences.js";
 import { HB_BUILD_LOCK_KEY, HB_BUILD_LOCK_NAMESPACE } from "../postgres-sync/src/hb-build-transaction.js";
 import { listTemplates, saveTemplateVersion, templateDetail, templateEditorOptions } from "../postgres-sync/src/template-editor.js";
@@ -12481,7 +12481,33 @@ async function handleAdminTemplates(req, url) {
     listTemplates(pool, { phase: url.searchParams.get("phase") || "", search: url.searchParams.get("q") || "", includeRetired: url.searchParams.get("retired") === "1" }),
     templateEditorOptions(pool, todayIso())
   ]);
-  return { rows, options };
+  return { rows, options: { ...options, uploadEnabled: uploadsConfigured() } };
+}
+
+// Template editor upload: the raw file is the request body (not JSON), its name in ?filename=. It is stored in
+// private Spaces storage and returned as a verified attachment record; it joins a template when the template is saved.
+async function handleAdminTemplateUpload(req, url) {
+  const actor = APP_AUTH_ACTIVE ? await requireAuthActor(req) : null;
+  requireAdminActor(actor);
+  if (!uploadsConfigured()) throw actionError("File uploads aren't set up yet: the app needs a storage write key.", 409);
+  const chunks = [];
+  let size = 0;
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_UPLOAD_BYTES) throw actionError(`Files can be up to ${MAX_UPLOAD_BYTES / 1024 / 1024} MB.`, 413);
+    chunks.push(chunk);
+  }
+  try {
+    const file = await storeUploadedAttachment({
+      body: Buffer.concat(chunks),
+      filename: url.searchParams.get("filename") || "",
+      contentType: req.headers["content-type"] || ""
+    });
+    console.log("[hawley-template-upload]", JSON.stringify({ actor: actor?.email || "", key: file.key, size: file.size }));
+    return { file };
+  } catch (error) {
+    throw actionError(error.message || "Upload failed.", 400);
+  }
 }
 
 async function handleAdminTemplateDetail(req, url) {
@@ -14938,6 +14964,11 @@ const server = http.createServer(async (req, res) => {
 
     if (url.pathname === "/api/admin/templates/save" && req.method === "POST") {
       sendJson(res, 200, await handleAdminTemplateSave(req));
+      return;
+    }
+
+    if (url.pathname === "/api/admin/templates/upload" && req.method === "POST") {
+      sendJson(res, 200, await handleAdminTemplateUpload(req, url));
       return;
     }
 
